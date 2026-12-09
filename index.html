@@ -461,9 +461,15 @@ html[data-vt="tema"]::view-transition-new(root) { z-index: 2; }
   .nav-item { flex: 1; height: 48px; }
   .nav-item.ativo::before { display: none; }
   .cab-avatar { display: inline-flex; }
-  .cabecalho { padding: 0 14px; }
-  .cab-dir { gap: 8px; }
-  .cab-dir .selo-ilustrativo span:last-child { display: none; }
+  .cabecalho { padding: 0 14px; gap: 12px; }
+  .cab-dir { gap: 6px; }
+  /* no celular o selo encurta para "Ilustrativo" ao lado do ícone, em vez de ficar só com o ícone */
+  .cab-dir .selo-ilustrativo .selo-txt { display: none; }
+  .cab-dir .selo-ilustrativo .selo-txt-curto { display: inline; }
+  /* Com o selo "Ilustrativo" e os alvos de toque de 44 px, sobram cerca de 100 px para o título: ele passa a 18 px,
+     em até duas linhas, e o cadeado das bases sai do cabeçalho, porque no celular ele já estava sem o texto */
+  .cab-titulo { font-size: 18px; line-height: 22px; }
+  .cab-bases { display: none; }
   .conteudo { padding: 16px 14px 84px; }
   .titulo-tela { font-size: 24px; line-height: 28px; }
   .esq-grade { grid-template-columns: minmax(0, 1fr); }
@@ -534,6 +540,7 @@ select.controle { appearance: none; padding-right: 30px; background-image: linea
 /* ---------------------------------------------------------------- selos */
 .selo { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--r-pilula); background: transparent; font: 500 12px/16px var(--f-texto); white-space: nowrap; cursor: default; }
 .selo-ilustrativo { border: 1px dashed var(--traco-forte); color: var(--tinta-3); }
+.selo-txt-curto { display: none; }
 .selo-extensao { border: 1px dashed var(--ouro); color: var(--ouro-texto); font-weight: 600; }
 .selo-leitura { display: inline-flex; align-items: center; color: var(--tinta-3); cursor: default; }
 .selo-ia { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r-pilula); background: var(--ouro-suave); color: var(--ouro-texto); font: 600 12px/16px var(--f-texto); }
@@ -1228,6 +1235,21 @@ textarea.bussola-in { resize: none; }
    prazo ao lado ("38 diasvence em 38 dias"). Ele vai para a direita do nome, na terceira coluna, que nesse tamanho fica vazia */
 @media (max-width: 1100px) { .linha-acomp .la-num { grid-row: 1; grid-column: 3; } }
 
+/* ---------------------------------------------------------------- revisão de 09/12, feita com a dos terminais */
+/* 2: alvo de toque de 44 px em tela de toque e no celular, como no protótipo dos terminais. A regra mora no fim do
+   estilo das telas porque precisa vencer as alturas de 20-componentes.css e a do segmento (30 px), mais acima */
+@media (pointer: coarse), (max-width: 720px) {
+  .btn-icone { min-width: 44px; min-height: 44px; }
+  .cab-busca, .btn, .seg-btn { min-height: 44px; }
+  /* 12 px de respiro em cima e embaixo da caixa de marcar das pendências: a linha inteira, que é o rótulo, vira o alvo */
+  .pend-marca { padding-block: 12px; }
+}
+/* abaixo de 960 px a busca é só o ícone, e o alvo fica quadrado */
+@media (pointer: coarse) and (max-width: 960px), (max-width: 720px) { .cab-busca { width: 44px; min-width: 44px; } }
+/* 18: nos cartões de Ainda hoje e nas linhas de Acompanhar, o par "Registrar tratativa" e "Abrir ficha" também quebra
+   de linha junto (40-hoje.js), com o respiro de 6 px dos botões pequenos */
+.acoes-peq .acoes-sec { gap: 6px; }
+
 /* ---- app/40-coordenacao.css ---- */
 /* 40-coordenacao.css: Visão geral, Analistas, passagem de bastão e marcas de identidade do analista (--a1 a --a4). */
 
@@ -1502,6 +1524,12 @@ window.RUMO_LOGO_PATHS = ["M-0.000109514 25.8154H6.38353V16.8099C6.38353 13.2851
 
   var PARAMS = { saldoMin: 2.5, saldoIdeal: 4, saldoMax: 6, escala: 9, tolerancia: 5, topMin: 95, renovacaoDias: 60, mapaPct: 8 };
   var ATUALIZADO = "06:10";
+  // As bases atualizam todo dia às 06:10. Antes dessa hora, a última atualização ainda é a de ontem.
+  function quandoAtualizou() {
+    var partes = ATUALIZADO.split(":");
+    var atualizacaoDeHoje = noDia(HOJE_MS, Number(partes[0]) + Number(partes[1]) / 60);
+    return (AGORA >= atualizacaoDeHoje ? "hoje" : "ontem") + " às " + ATUALIZADO;
+  }
 
   var FONTES = [
     { id: "f_saldo", nome: "Saldo diário dos clientes", area: "Operação ferroviária", frequencia: "Diária, às 06:10",
@@ -2346,6 +2374,8 @@ window.RUMO_LOGO_PATHS = ["M-0.000109514 25.8154H6.38353V16.8099C6.38353 13.2851
     fonte: function (id) { return fonteMapa[id]; },
     params: PARAMS,
     atualizadoAs: ATUALIZADO,
+    // "hoje às 06:10" ou, antes das 06:10, "ontem às 06:10"
+    basesAtualizadas: quandoAtualizou(),
     situacoes: SITUACOES_LISTA,
     tiposTratativa: TIPOS_TRAT,
     niveis: NIVEIS,
@@ -2579,12 +2609,15 @@ window.RUMO_LOGO_PATHS = ["M-0.000109514 25.8154H6.38353V16.8099C6.38353 13.2851
 
   /* ------------------------------------------------------------------ selos */
 
-  function selo(classe, nomeIcone, texto, dicaTexto) {
-    var el = h("span", { class: "selo " + classe, tabindex: "0", role: "note", "aria-label": texto + ". " + dicaTexto }, icone(nomeIcone, 12), h("span", { texto: texto }));
+  // textoCurto: o que o selo mostra em tela estreita, no lugar do texto inteiro (o CSS escolhe qual dos dois aparece)
+  function selo(classe, nomeIcone, texto, dicaTexto, textoCurto) {
+    var el = h("span", { class: "selo " + classe, tabindex: "0", role: "note", "aria-label": texto + ". " + dicaTexto }, icone(nomeIcone, 12),
+      h("span", { class: "selo-txt", texto: texto }),
+      textoCurto ? h("span", { class: "selo-txt-curto", "aria-hidden": "true", texto: textoCurto }) : null);
     dica.ligar(el, function () { return h("span", { texto: dicaTexto }); });
     return el;
   }
-  P.seloIlustrativo = function () { return selo("selo-ilustrativo", "info", "Dados ilustrativos", "Analistas, clientes, volumes, contratos e datas são ilustrativos."); };
+  P.seloIlustrativo = function () { return selo("selo-ilustrativo", "info", "Dados ilustrativos", "Analistas, clientes, volumes, contratos e datas são ilustrativos.", "Ilustrativo"); };
   P.seloExtensao = function () { return selo("selo-extensao", "peca", "Extensão", "Funcionalidade que pode ser acrescentada ao projeto como extensão."); };
   P.seloSoLeitura = function (fonteTexto) {
     var el = h("span", { class: "selo-leitura", tabindex: "0", role: "note", "aria-label": "Só leitura. " + fonteTexto }, icone("cadeado", 12));
@@ -3974,7 +4007,8 @@ window.RUMO_LOGO_PATHS = ["M-0.000109514 25.8154H6.38353V16.8099C6.38353 13.2851
       h("span", { class: "conta-txt" }, h("strong", { texto: c.nome }), h("span", { texto: c.papel === "coordenacao" ? "Coordenação" : "Analista" })),
       icone("baixo", 14)));
     P.limpar(el.avatarCab);
-    el.avatarCab.appendChild(P.avatar(c, 30));
+    // o avatar do cabeçalho só aparece no celular, e com 40 px ele fica perto do alvo de toque de 44 px
+    el.avatarCab.appendChild(P.avatar(c, 40));
     el.avatarCab.setAttribute("aria-label", "Menu da conta de " + c.nome);
     el.avatarCab.title = c.nome;
   }
@@ -3998,7 +4032,7 @@ window.RUMO_LOGO_PATHS = ["M-0.000109514 25.8154H6.38353V16.8099C6.38353 13.2851
     el.cabecalho = h("header", { class: "cabecalho" },
       h("div", { class: "cab-esq" }, el.titulo, h("span", { class: "cab-data", texto: fmt.dataExtenso(Date.now()) })),
       h("div", { class: "cab-dir" },
-        h("span", { class: "cab-bases" }, icone("cadeado", 13), h("span", { class: "cab-bases-txt", texto: "Bases atualizadas hoje às " + D.atualizadoAs })),
+        h("span", { class: "cab-bases" }, icone("cadeado", 13), h("span", { class: "cab-bases-txt", texto: "Bases atualizadas " + D.basesAtualizadas })),
         P.seloIlustrativo(), el.btnBusca, el.btnTema, el.avatarCab));
     el.conteudo = h("main", { class: "conteudo", id: "conteudo", tabindex: "-1" });
     el.principal = h("div", { class: "principal" }, el.cabecalho, el.conteudo);
@@ -4374,12 +4408,14 @@ window.RUMO_LOGO_PATHS = ["M-0.000109514 25.8154H6.38353V16.8099C6.38353 13.2851
     var avisar = h("button", { class: "btn " + (estilo === "primario" ? "btn-primario" : "btn-tonal") + (peq ? " btn-peq" : ""), type: "button", "data-acao": "avisar", onclick: function () { P.irPara("mensagens", { cliente: p.sigla, prioridade: p.id }); } }, icone("enviar", 15), "Avisar o cliente");
     var tratativa = h("button", { class: "btn btn-sec" + (peq ? " btn-peq" : ""), type: "button", "data-acao": "tratativa", onclick: function () { P.abrirModalTratativa({ sigla: p.sigla, prioridade: p }); } }, "Registrar tratativa");
     var ficha = h("button", { class: "btn btn-texto" + (peq ? " btn-peq" : ""), type: "button", "data-acao": "ficha", onclick: function () { P.irPara("clientes", { cliente: p.sigla }); } }, "Abrir ficha");
+    // "Registrar tratativa" e "Abrir ficha" quebram de linha juntos, para "Abrir ficha" nunca ficar sozinho: no Resolver
+    // agora (revisão de 08/12, item 4) e, desde 09/12, também nos cartões de Ainda hoje e nas linhas de Acompanhar
+    var secundarias = h("span", { class: "acoes-sec" }, tratativa, ficha);
     if (estilo === "primario") {
-      // o selo Extensão fica preso ao botão que é a extensão (a mensagem pela IA), nunca solto ao lado de outra ação.
-      // "Registrar tratativa" e "Abrir ficha" quebram de linha juntos, para "Abrir ficha" nunca ficar sozinho (revisão de 08/12, item 4)
-      return h("div", { class: "acoes" }, P.comExtensao(avisar), h("span", { class: "acoes-sec" }, tratativa, ficha));
+      // o selo Extensão fica preso ao botão que é a extensão (a mensagem pela IA), nunca solto ao lado de outra ação
+      return h("div", { class: "acoes" }, P.comExtensao(avisar), secundarias);
     }
-    return h("div", { class: "acoes" + (peq ? " acoes-peq" : "") }, avisar, tratativa, ficha);
+    return h("div", { class: "acoes" + (peq ? " acoes-peq" : "") }, avisar, secundarias);
   }
 
   function cartaoAgora(p, indice, total, primeira) {
